@@ -78,7 +78,7 @@ func cotizacion_venta(vendedor: int, j: Dictionary) -> Dictionary:
 
 
 func comprar(destino: int, origen: int, id: int, importe: int, sueldo: int, contrato: int, fecha: int) -> String:
-	if fecha >= CIERRE:
+	if not mercado_abierto(fecha):
 		return "El mercado está cerrado."
 	if origen == destino or not planteles.has(origen):
 		return "El club de origen no está disponible."
@@ -98,7 +98,7 @@ func comprar(destino: int, origen: int, id: int, importe: int, sueldo: int, cont
 
 
 func vender(origen: int, id: int, fecha: int) -> String:
-	if fecha >= CIERRE:
+	if not mercado_abierto(fecha):
 		return "El mercado está cerrado."
 	var j := jugador(origen, id)
 	var trato := cotizacion_venta(origen, j)
@@ -106,6 +106,10 @@ func vender(origen: int, id: int, fecha: int) -> String:
 		return "No hay una oferta válida para ese jugador."
 	_transferir(origen, trato.comprador, j, trato.importe, int(j.sueldo), int(j.contrato), fecha)
 	return ""
+
+
+static func mercado_abierto(fecha: int) -> bool:
+	return fecha >= 0 and fecha < 38 and fecha % 19 < CIERRE
 
 
 func _transferir(origen: int, destino: int, j: Dictionary, importe: int, sueldo: int, contrato: int, fecha: int) -> void:

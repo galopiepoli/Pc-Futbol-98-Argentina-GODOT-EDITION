@@ -12,6 +12,12 @@ godot --path pcf6_godot
 
 Elegí un club y armá el once en **Plantel**. En **Comenzar partido… → Opciones de juego** elegís la táctica y uno de los cinco modos del manual: **Resultado**, **Resumen**, **Highlights**, **Visionado** o **Interactivo**. Pulsá **Sacar** para empezar. **Calendario** muestra todos los cruces, y **Posiciones** y **Goleadores** se actualizan al cerrar la fecha. Las partidas se guardan automáticamente y se reanudan desde la portada.
 
+### Temporada 1998/99
+
+- Después de las 19 fechas del Apertura, usá **Comenzar Clausura 1999**. La tabla del nuevo torneo arranca en cero; el plantel, la caja y el dibujo táctico siguen en la misma campaña. El mercado vuelve a abrir.
+- En **Posiciones** podés ver cada torneo, la tabla anual y los **Promedios de descenso**. Estos suman puntos y partidos de las temporadas previas de cada club en Primera y los de la campaña actual. Los recién ascendidos sin historial incorporan su promedio al jugar. Si hay igualdad justo en el corte, la interfaz indica que queda un desempate pendiente.
+- El **Resumen de temporada** muestra los campeones de cada torneo y el corte de descenso. Las partidas antiguas del Apertura pueden continuarse al Clausura.
+
 ### Formación y próximo rival
 
 - En **Plantel → Elegir formación** o **Tácticas**, seleccioná el dibujo por defecto de tu club o una de las 14 variantes de referencia, entre ellas 4-4-2, 4-3-3 y 3-5-2. La formación por defecto de los 20 clubes se leyó del CD; las predefinidas se importan de los datos de referencia de PCF 5/6 en Houdini.
@@ -40,7 +46,7 @@ Los dos tiempos duran aproximadamente tres minutos en total, más las pausas. En
 ### Gestión
 
 - **Caja:** fijá el precio de la entrada, consultá la asistencia estimada y revisá ingresos, gastos y saldo por fecha o temporada. Los aforos vienen del CD. El resto de la economía se expresa en unidades de juego (u.m.).
-- **Fichajes:** comprá a otros clubes de Primera A con una oferta al club y al jugador; también podés vender si hay comprador. Los traspasos cambian las plantillas y la caja en el momento. El mercado cierra tras la fecha 15. Un fichaje queda inicialmente como suplente: podés incorporarlo al once desde **Plantel**.
+- **Fichajes:** comprá a otros clubes de Primera A con una oferta al club y al jugador; también podés vender si hay comprador. Los traspasos cambian las plantillas y la caja en el momento. El mercado cierra tras la fecha 15 de cada torneo. Un fichaje queda inicialmente como suplente: podés incorporarlo al once desde **Plantel**.
 
 ## Volver a generar los datos locales
 
@@ -64,12 +70,12 @@ El importador lee `DAT.PKF`, `RECURSOS.PKF`, `DBDAT/EQ003003.PKF`, `IMG.PKF`, `R
 
 ## Fidelidad y comprobaciones
 
-- Las campañas nuevas usan los cruces y localías de las 19 jornadas de [Argentina 1998/99](https://www.rsssf.org/tablesa/arg99.html), compiladas por Javier Roimiser y Pablo Ciullini para RSSSF. La programación se agrupa por jornada, sin reproducir las fechas de los partidos aplazados. Las partidas anteriores conservan el calendario generado para que sus resultados no cambien.
-- Están verificados los modos y los recursos indicados, no la paridad 1:1 del motor. Los modelos y las animaciones `.P3D` todavía no se renderizan; la trayectoria accesible con F10 usa las coordenadas del CD adaptadas a la escala de Godot. Las demás cámaras, las físicas, los uniformes, las incidencias de la simulación y los clips de repetición son recreaciones. Faltan además otras divisiones, cesiones, subastas, renovación y paso al Clausura.
+- Las campañas nuevas usan los cruces y localías de las 38 jornadas de [Argentina 1998/99](https://www.rsssf.org/tablesa/arg99.html), compiladas por Javier Roimiser y Pablo Ciullini para RSSSF. La programación se agrupa por jornada, sin reproducir las fechas de los partidos aplazados. Una partida con un calendario del Apertura generado conserva sus cruces y los invierte para el Clausura.
+- Están verificados los modos y los recursos indicados, no la paridad 1:1 del motor. Los modelos y las animaciones `.P3D` todavía no se renderizan; la trayectoria accesible con F10 usa las coordenadas del CD adaptadas a la escala de Godot. Las demás cámaras, las físicas, los uniformes, las incidencias de la simulación y los clips de repetición son recreaciones. Faltan además otras divisiones, cesiones, subastas, renovación y temporadas posteriores.
 - El guardado reconstruye las jornadas a partir de la semilla, los onces, las tácticas, los movimientos de gestión y los goles 3D. Usa el mismo conjunto de datos al reanudarlo. Un partido 3D en curso se guarda al registrar el resultado.
 
 ```sh
 godot --headless --path pcf6_godot --script res://tests/apertura_test.gd
 ```
 
-La prueba recorre los 190 partidos de una temporada, verifica cruces, puntuación, fichajes, caja y migración de partidas. Recorre los cinco modos; prueba la elección y el guardado del dibujo, la comparación con el rival, los cambios de cámara, una repetición y el guardado de un partido con sustituciones.
+La prueba recorre los 380 partidos de una temporada y verifica cruces, clasificación, promedios, mercado y migración de partidas. Recorre los cinco modos; prueba el dibujo táctico, la comparación con el rival, las cámaras, una repetición y el guardado de un partido con sustituciones.

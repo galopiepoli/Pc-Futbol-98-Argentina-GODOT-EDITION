@@ -23,10 +23,11 @@ func _run() -> void:
 		quit(1)
 		return
 	_temporada(liga)
+	_clausura(liga)
 	_gestion(liga)
 	_formacion(liga)
 	await _interfaz()
-	print("Apertura 98: temporada, caja, formaciones, guardado e integración 3D. Fallos: %d." % fallos)
+	print("Temporada 1998/99: liga, promedios, caja, formaciones, guardado e integración 3D. Fallos: %d." % fallos)
 	quit(1 if fallos else 0)
 
 
@@ -160,6 +161,63 @@ func _gestion(liga: RefCounted) -> void:
 	for i in range(14):
 		liga.jugar()
 	_check(not liga.gestionar(oferta).is_empty(), "El mercado no cerró a tiempo.")
+
+
+func _clausura(liga: RefCounted) -> void:
+	var id := 1816
+	var antes: Dictionary = liga.snapshot().duplicate(true)
+	antes.erase("clausura")
+	var copia := Liga.new()
+	copia.cargar_clubes()
+	_check(copia.restaurar(JSON.parse_string(JSON.stringify(antes))) and copia.puede_iniciar_clausura(),
+		"Un guardado antiguo con el Apertura completo no habilitó el Clausura.")
+	var campeon: int = liga.clasificacion()[0].id
+	var puntos: int = liga.tabla[id].pts
+	var caja: int = liga.gestion.caja[id]
+	var once: Array = liga.titulares.duplicate()
+	_check(liga.iniciar_clausura() and not liga.iniciar_clausura(), "El Clausura no arrancó una sola vez.")
+	_check(liga.tabla[id].pj == 0 and liga.tabla_anual[id].pj == 19 and liga.tabla_anual[id].pts == puntos,
+		"No se reinició o acumuló correctamente la clasificación.")
+	_check(liga.gestion.caja[id] == caja and liga.titulares == once, "La transición cambió la caja o el once.")
+	_check(liga.clasificacion("apertura")[0].id == campeon, "Cambió el campeón del Apertura.")
+	_check(liga.cruce_propio(19) == [1816, 1580] and liga.cruce_propio(30) == [1816, 2025],
+		"No coincide el fixture histórico de Boca en las fechas 1 o 12 del Clausura.")
+	var sedes := {}
+	for f: Array in liga.calendario:
+		for cruce: Array in f:
+			var k := Vector2i(cruce[0], cruce[1])
+			_check(not sedes.has(k), "Se repitió un cruce con la misma localía en los dos torneos.")
+			sedes[k] = true
+	_check(sedes.size() == 380, "El calendario anual no tiene 380 partidos.")
+	_check(Liga.Gestion.mercado_abierto(19) and not Liga.Gestion.mercado_abierto(34),
+		"No se reabrió o cerró el mercado del Clausura.")
+	var j: Dictionary = liga.plantilla(2025).back()
+	var oferta := {"tipo": "comprar", "origen": 2025, "jugador": int(j.id), "importe": liga.gestion.precio_pedido(j),
+		"sueldo": int(j.sueldo), "contrato": 1}
+	_check(liga.gestionar(oferta).is_empty(), "No se pudo hacer un fichaje en el receso del Apertura.")
+	_check(copia.restaurar(JSON.parse_string(JSON.stringify(liga.snapshot()))) and copia.clausura
+		and copia.resultados.size() == 19 and copia.gestion.planteles == liga.gestion.planteles,
+		"El guardado entre torneos perdió la transición o un traspaso pendiente.")
+	for f in range(19):
+		_check(liga.jugar(), "No se disputó el Clausura en la fecha %d." % (f + 1))
+	_check(liga.resultados.size() == 38 and not liga.jugar(), "El calendario no terminó tras 38 fechas.")
+	for fila: Dictionary in liga.clasificacion("anual"):
+		var c: int = fila.id
+		_check(fila.pj == 38 and fila.pts == liga.tabla[c].pts + liga.tabla_apertura[c].pts,
+			"La tabla anual no concilia con sus torneos.")
+	var previos := {1816: Vector2i(123, 76), 1633: Vector2i.ZERO, 1607: Vector2i(57, 38)}
+	var alerta := 0
+	for fila: Dictionary in liga.promedios():
+		if previos.has(fila.id):
+			var base: Vector2i = previos[fila.id]
+			_check(fila.pj == base.y + 38 and fila.pts == base.x + liga.tabla_anual[fila.id].pts,
+				"El promedio no respetó el historial de Primera.")
+		if not String(fila.estado).is_empty():
+			alerta += 1
+	_check(alerta >= 2, "No se indicó el corte de descenso.")
+	_check(copia.restaurar(JSON.parse_string(JSON.stringify(liga.snapshot()))) and copia.resultados == liga.resultados
+		and copia.tabla_anual == liga.tabla_anual and copia.promedios() == liga.promedios() and copia.gestion.caja == liga.gestion.caja,
+		"La temporada completa no se reconstruyó al cargar.")
 
 
 func _formacion(liga: RefCounted) -> void:
@@ -301,6 +359,7 @@ func _interfaz() -> void:
 		_pulsar(app, "Volver al calendario")
 		if _modo(app, "Interactivo"):
 			await _partido(app)
+		_probar_cierre(app)
 	app.queue_free()
 	await process_frame
 	if FileAccess.file_exists(ruta):
@@ -309,6 +368,24 @@ func _interfaz() -> void:
 
 func _modo(app: Node, nombre: String) -> bool:
 	return _pulsar(app, "Comenzar partido…") and _pulsar(app, nombre) and _pulsar(app, "Sacar")
+
+
+func _probar_cierre(app: Node) -> void:
+	for _fecha in range(app.liga.resultados.size(), 19):
+		app.liga.jugar()
+	app._campana()
+	if not _pulsar(app, "Resumen de temporada") or not _pulsar(app, "Comenzar Clausura 1999"):
+		return
+	_check(app.liga.clausura and app.liga.resultados.size() == 19, "El botón de transición no abrió el Clausura.")
+	app._portada()
+	_pulsar(app, "Cargar partida")
+	_check(app.liga.clausura and app.liga.tabla[app.liga.club_id].pj == 0, "La interfaz no reanudó el receso.")
+	_pulsar(app, "Posiciones")
+	var vistas := app.find_child("VistasPosiciones", true, false) as OptionButton
+	_check(vistas != null and vistas.item_count == 4, "Faltan las cuatro vistas de posiciones durante el Clausura.")
+	if vistas != null:
+		vistas.item_selected.emit(vistas.get_item_index(3))
+	_check(app.vista_tabla == 3, "No se abrió la tabla de promedios.")
 
 
 func _partido(app: Node) -> void:

@@ -37,6 +37,7 @@ var modo_mercado := 0
 var mercado_club := 0
 var operacion: Dictionary = {}
 var modo_partido := PartePartido.RESULTADO
+var vista_tabla := 0
 
 
 func _ready() -> void:
@@ -225,7 +226,7 @@ func _campana() -> void:
 	var hdr := _horizontal(root, 12)
 	var marca := _vertical(hdr, 0)
 	marca.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_texto(marca, "PC FÚTBOL 6   /   APERTURA 98", 13, CIAN)
+	_texto(marca, "PC FÚTBOL 6   /   " + Liga.TORNEOS[int(liga.clausura)].to_upper(), 13, CIAN)
 	_titulo(marca, liga.nombre(liga.club_id), 32)
 	_boton(hdr, "Guardar", _guardar)
 	_boton(hdr, "Nueva liga…", func() -> void: nuevos.popup_centered())
@@ -254,7 +255,7 @@ func _campana() -> void:
 	lateral.custom_minimum_size.x = 248
 	_centro(_vertical(lateral, 10))
 	var pie := _horizontal(root, 8)
-	_texto(pie, "TORNEO APERTURA 1998", 13, TENUE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_texto(pie, "TEMPORADA 1998/99", 13, TENUE).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	aviso = _texto(pie, aviso_texto, 13, AMARILLO)
 
 
@@ -269,7 +270,7 @@ func _resumen(area: VBoxContainer) -> void:
 	var estad := _horizontal(area, 8)
 	_indicador(estad, "POSICIÓN", "%d.º" % _puesto() if fila.pj > 0 else "—")
 	_indicador(estad, "PUNTOS", str(fila.pts))
-	_indicador(estad, "JUGADOS", "%d / %d" % [fila.pj, liga.calendario.size()])
+	_indicador(estad, "JUGADOS EN EL TORNEO", "%d / %d" % [fila.pj, Liga.JORNADAS])
 	var ultimo := liga.partido_propio(liga.resultados.size() - 1)
 	if ultimo.is_empty():
 		_titulo(area, "La temporada está por empezar", 23)
@@ -283,11 +284,14 @@ func _centro(area: VBoxContainer) -> void:
 	var fecha := liga.resultados.size()
 	_texto(area, "CENTRO DE PARTIDOS", 13, CIAN)
 	if fecha == liga.calendario.size():
-		_titulo(area, "Torneo finalizado", 22)
+		_titulo(area, "Apertura finalizado" if liga.puede_iniciar_clausura() else "Temporada finalizada", 22)
 		var lider: Dictionary = liga.clasificacion()[0]
-		_multilinea(area, "Campeón: %s\nTu posición: %d.º" % [liga.nombre(lider.id), _puesto()], AMARILLO)
+		_multilinea(area, "Campeón del %s: %s\nTu posición: %d.º" % ["Clausura" if liga.clausura else "Apertura", liga.nombre(lider.id), _puesto()], AMARILLO)
+		_boton(area, "Resumen de temporada", _balance_temporada)
+		if liga.puede_iniciar_clausura():
+			_boton(area, "Comenzar Clausura 1999", _iniciar_clausura, true)
 		return
-	_titulo(area, "Fecha %02d / %02d" % [fecha + 1, liga.calendario.size()], 23)
+	_titulo(area, "Fecha %02d / %02d" % [fecha % Liga.JORNADAS + 1, Liga.JORNADAS], 23)
 	var cruce := liga.cruce_propio(fecha)
 	if not cruce.is_empty():
 		_texto(area, "LOCAL", 12, TENUE)
@@ -312,6 +316,44 @@ func _centro(area: VBoxContainer) -> void:
 	_multilinea(area, "Modo: " + PartePartido.MODOS[modo_partido], TENUE)
 
 
+func _iniciar_clausura() -> void:
+	if not liga.iniciar_clausura():
+		return
+	tab = 0
+	vista_tabla = 0
+	fecha_vista = liga.resultados.size()
+	fecha_caja = -1
+	operacion = {}
+	_guardar("Clausura 1999 iniciado. El mercado está abierto.")
+	_campana()
+
+
+func _balance_temporada() -> void:
+	_base()
+	var cab := _horizontal(root, 12)
+	_titulo(cab, "Resumen de temporada 1998/99", 28).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boton(cab, "Volver a la liga", _campana)
+	var tarjetas := _horizontal(root, 10)
+	var apertura := liga.clasificacion("apertura")
+	_indicador(tarjetas, "CAMPEÓN DEL APERTURA", liga.nombre(apertura[0].id))
+	if liga.clausura:
+		var clausura := liga.clasificacion()
+		_indicador(tarjetas, "CAMPEÓN DEL CLAUSURA", liga.nombre(clausura[0].id))
+	var anual: Dictionary = liga.tabla_anual[liga.club_id]
+	_indicador(tarjetas, "PUNTOS DE TU CLUB", "%d en %d partidos" % [anual.pts, anual.pj])
+	var zona := _vertical(_panel(root, 10), 7)
+	_texto(zona, "DESCENSO POR PROMEDIOS", 13, CIAN)
+	for fila: Dictionary in liga.promedios():
+		if not String(fila.estado).is_empty():
+			_texto(zona, "%s · %.3f · %s" % [liga.nombre(fila.id), float(fila.pts) / float(fila.pj), fila.estado], 16, AMARILLO)
+	_boton(root, "Consultar tabla de promedios", func() -> void:
+		vista_tabla = 3
+		tab = 3
+		_campana())
+	if liga.puede_iniciar_clausura():
+		_boton(root, "Comenzar Clausura 1999", _iniciar_clausura, true)
+
+
 func _opciones_partido() -> void:
 	var cruce := liga.cruce_propio(liga.resultados.size())
 	if cruce.is_empty():
@@ -320,7 +362,7 @@ func _opciones_partido() -> void:
 	var cab := _horizontal(root, 12)
 	_titulo(cab, "Opciones de juego", 29).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_boton(cab, "Volver a la liga", _campana)
-	_texto(root, "FECHA %02d   /   %s – %s" % [liga.resultados.size() + 1, liga.nombre(cruce[0]), liga.nombre(cruce[1])], 17, CIAN)
+	_texto(root, "%s   /   %s – %s" % [Liga.rotulo_fecha(liga.resultados.size()).to_upper(), liga.nombre(cruce[0]), liga.nombre(cruce[1])], 17, CIAN)
 	var zona := _horizontal(root, 13)
 	zona.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var izquierda := _panel(zona, 10)
@@ -603,10 +645,10 @@ func _ver_contrario(volver: Callable) -> void:
 func _partidos(area: VBoxContainer) -> void:
 	var hdr := _horizontal(area, 8)
 	_titulo(hdr, "Calendario y resultados", 25).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_texto(hdr, "FIXTURE 1998" if liga.calendario_historico else "CALENDARIO DE LA PARTIDA", 12, CIAN)
+	_texto(area, "FIXTURE 1998/99" if liga.calendario_historico else "CALENDARIO DE LA PARTIDA", 12, CIAN)
 	var elegir := OptionButton.new()
 	for f in range(liga.calendario.size()):
-		elegir.add_item("Fecha %02d" % (f + 1))
+		elegir.add_item(Liga.rotulo_fecha(f, true))
 	var inicial := mini(liga.resultados.size(), liga.calendario.size() - 1)
 	var fecha := clampi(fecha_vista if fecha_vista >= 0 else inicial, 0, liga.calendario.size() - 1)
 	_boton(hdr, "‹", func() -> void:
@@ -662,7 +704,7 @@ func _pantalla_informe(fecha: int, modo: int) -> void:
 	_titulo(cab, PartePartido.MODOS[modo], 29).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_boton(cab, "Volver al calendario", _campana, true)
 	var ficha := _vertical(_panel(root, 11, true), 5)
-	_texto(ficha, "FINAL   /   FECHA %02d   /   %s" % [fecha + 1, liga.clubes[local].estadio], 13, CIAN)
+	_texto(ficha, "FINAL   /   %s   /   %s" % [Liga.rotulo_fecha(fecha).to_upper(), liga.clubes[local].estadio], 13, CIAN)
 	_titulo(ficha, "%s   %d – %d   %s" % [liga.nombre(local), partido.gl, partido.gv, liga.nombre(visita)], 26)
 	var eventos := PartePartido.cronica(partido, partido.once, liga.semilla * 64 + fecha, not partido.get("en_campo", false))
 	var titulo := "GOLEADORES Y TARJETAS"
@@ -721,11 +763,34 @@ func _repetir(evento: Dictionary) -> void:
 
 
 func _posiciones(area: VBoxContainer) -> void:
-	_titulo(area, "Tabla de posiciones", 25)
+	var cab := _horizontal(area, 8)
+	_titulo(cab, "Tabla de posiciones", 25).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var vistas := OptionButton.new()
+	vistas.name = "VistasPosiciones"
+	vistas.add_item(Liga.TORNEOS[int(liga.clausura)], 0)
+	if liga.clausura:
+		vistas.add_item(Liga.TORNEOS[0], 1)
+	vistas.add_item("Tabla anual 1998/99", 2)
+	vistas.add_item("Promedios de descenso", 3)
+	vistas.select(maxi(0, vistas.get_item_index(vista_tabla)))
+	vistas.item_selected.connect(func(indice: int) -> void:
+		vista_tabla = vistas.get_item_id(indice)
+		_campana())
+	cab.add_child(vistas)
 	var col := _scroll(area)
+	if vista_tabla == 3:
+		var ancho := [35, -1, 52, 45, 79, 134]
+		_fila(col, ["#", "CLUB", "PTS", "PJ", "PROM.", "ESTADO"], ancho, true)
+		var promedios := liga.promedios()
+		for i in range(promedios.size()):
+			var p: Dictionary = promedios[i]
+			_fila(col, [str(i + 1) if p.pj else "—", liga.nombre(p.id), str(p.pts), str(p.pj),
+				"%.3f" % (float(p.pts) / float(p.pj)) if p.pj else "—", p.estado], ancho, false, p.id == liga.club_id)
+		_multilinea(area, "Puntos sobre partidos en Primera: 1996/97, 1997/98 y tu campaña 1998/99.", TENUE)
+		return
 	var anchos := [38, -1, 37, 36, 36, 36, 36, 36, 39, 43]
 	_fila(col, ["#", "CLUB", "PJ", "PG", "PE", "PP", "GF", "GC", "DG", "PTS"], anchos, true)
-	var filas := liga.clasificacion()
+	var filas := liga.clasificacion(["actual", "apertura", "anual"][vista_tabla])
 	for i in range(filas.size()):
 		var f: Dictionary = filas[i]
 		_fila(col, [str(i + 1), liga.nombre(f.id), str(f.pj), str(f.pg), str(f.pe), str(f.pp),
@@ -733,7 +798,7 @@ func _posiciones(area: VBoxContainer) -> void:
 
 
 func _goleadores(area: VBoxContainer) -> void:
-	_titulo(area, "Goleadores del Apertura", 25)
+	_titulo(area, "Goleadores de la temporada" if liga.clausura else "Goleadores del Apertura", 25)
 	var lista := liga.goleadores()
 	if lista.is_empty():
 		_multilinea(area, "Todavía no se registraron goles en el torneo.", TENUE)
@@ -796,6 +861,7 @@ func _puesto() -> int:
 
 func _reiniciar_gestion() -> void:
 	fecha_caja = -1
+	vista_tabla = 0
 	modo_mercado = 0
 	mercado_club = 0
 	operacion = {}
@@ -811,7 +877,7 @@ func _caja(area: VBoxContainer) -> void:
 	periodo.add_item("Toda la temporada", 0)
 	var ultima := mini(fecha + 1, liga.calendario.size())
 	for f in range(1, ultima + 1):
-		periodo.add_item("Fecha %02d" % f, f)
+		periodo.add_item(Liga.rotulo_fecha(f - 1, true), f)
 	periodo.select(clampi(fecha_caja, 0, ultima))
 	periodo.item_selected.connect(func(i: int) -> void:
 		fecha_caja = periodo.get_item_id(i)
@@ -840,11 +906,11 @@ func _caja(area: VBoxContainer) -> void:
 	_boton(entrada, "Aplicar", func() -> void: _hacer_gestion({"tipo": "entrada", "precio": int(precio.value)}, "Precio de entrada actualizado.")).disabled = fecha >= liga.calendario.size()
 	precio.editable = fecha < liga.calendario.size()
 	var col := _scroll(area)
-	_fila(col, ["FECHA", "CONCEPTO", "IMPORTE", "SALDO"], [52, -1, 100, 108], true)
+	_fila(col, ["FECHA", "CONCEPTO", "IMPORTE", "SALDO"], [106, -1, 100, 108], true)
 	for i in range(datos.size() - 1, -1, -1):
 		var mov: Dictionary = datos[i]
 		if fecha_caja <= 0 or mov.fecha == fecha_caja:
-			_fila(col, [str(mov.fecha), mov.concepto, _dinero(mov.importe, true), _dinero(mov.saldo)], [52, -1, 100, 108])
+			_fila(col, [Liga.rotulo_fecha(int(mov.fecha) - 1, true), mov.concepto, _dinero(mov.importe, true), _dinero(mov.saldo)], [106, -1, 100, 108])
 	if ingresos == 0 and gastos == 0:
 		_texto(col, "Sin movimientos para el período seleccionado.", 14, TENUE)
 
@@ -852,7 +918,7 @@ func _caja(area: VBoxContainer) -> void:
 func _mercado(area: VBoxContainer) -> void:
 	_titulo(area, "Mercado de fichajes", 25)
 	var fecha := liga.resultados.size()
-	var abierto := fecha < Liga.Gestion.CIERRE
+	var abierto := fecha < liga.calendario.size() and Liga.Gestion.mercado_abierto(fecha)
 	var club := liga.club_id
 	_texto(area, "%s   ·   Caja: %s u.m." % ["Abierto hasta la fecha %d" % Liga.Gestion.CIERRE if abierto else "Mercado cerrado", _dinero(liga.gestion.caja[club])], 14, CIAN)
 	var hdr := _horizontal(area, 8)

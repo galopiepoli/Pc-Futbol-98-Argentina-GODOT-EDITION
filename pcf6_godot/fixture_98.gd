@@ -1,6 +1,7 @@
 extends RefCounted
 
-# Apertura 1998 (round, home and away only). Source: Argentina 1998/99,
+# Primera A 1998/99 (rounds, home and away, and previous seasons' totals).
+# Source: Argentina 1998/99,
 # Javier Roimiser and Pablo Ciullini, RSSSF, https://www.rsssf.org/tablesa/arg99.html
 const AJ := 1607
 const BE := 1633
@@ -44,3 +45,22 @@ const FECHAS := [
 	[[RI, PL], [IN, GL], [TA, BE], [RO, HU], [UN, GJ], [ES, RA], [SL, NE], [LA, BO], [VE, CO], [AJ, FE]],
 	[[BE, RO], [HU, IN], [CO, RI], [NE, TA], [PL, ES], [RA, SL], [BO, UN], [GJ, FE], [VE, AJ], [GL, LA]],
 ]
+
+# Points and matches played in Primera in 1996/97 and 1997/98 combined.
+const HISTORIAL := {
+	AJ: Vector2i(57, 38), BE: Vector2i(0, 0), BO: Vector2i(123, 76), CO: Vector2i(97, 76),
+	ES: Vector2i(93, 76), FE: Vector2i(95, 76), GJ: Vector2i(91, 76), GL: Vector2i(126, 76),
+	HU: Vector2i(65, 76), IN: Vector2i(127, 76), LA: Vector2i(134, 76), NE: Vector2i(123, 76),
+	PL: Vector2i(96, 76), RA: Vector2i(100, 76), RI: Vector2i(161, 76), RO: Vector2i(100, 76),
+	SL: Vector2i(119, 76), TA: Vector2i(0, 0), UN: Vector2i(101, 76), VE: Vector2i(133, 76),
+}
+
+
+static func clausura(apertura: Array = FECHAS) -> Array:
+	var fechas: Array = []
+	for fecha: Array in apertura:
+		var vuelta: Array = []
+		for cruce: Array in fecha:
+			vuelta.append([cruce[1], cruce[0]])
+		fechas.append(vuelta)
+	return fechas

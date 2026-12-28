@@ -6,12 +6,17 @@ const ATACANTES = [9, 12, 13, 14, 16, 17]
 const Gestion = preload("res://gestion.gd")
 const Fixture98 = preload("res://fixture_98.gd")
 const Formaciones = preload("res://formaciones.gd")
+const JORNADAS := 19
+const TORNEOS := ["Apertura 1998", "Clausura 1999"]
 
 var clubes: Dictionary = {}
 var calendario: Array = []
 var resultados: Array = []
 var historial: Array = []
 var tabla: Dictionary = {}
+var tabla_apertura: Dictionary = {}
+var tabla_anual: Dictionary = {}
+var clausura := false
 var club_id := 0
 var semilla := 0
 var tactica := 0
@@ -50,13 +55,42 @@ func iniciar(id: int, nueva_semilla: int, historico: bool = true) -> void:
 	calendario = Fixture98.FECHAS.duplicate(true) if historico else _calendario(clubes.keys())
 	resultados.clear()
 	historial.clear()
-	tabla.clear()
+	clausura = false
+	tabla = _tabla_vacia()
+	tabla_apertura = {}
+	tabla_anual = _tabla_vacia()
 	gestiones_pendientes.clear()
 	gestion = Gestion.new()
 	gestion.iniciar(clubes)
-	for key: int in clubes:
-		tabla[key] = {"id": key, "pts": 0, "pj": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0}
 	titulares = once_original(id)
+
+
+func _tabla_vacia() -> Dictionary:
+	var filas := {}
+	for id: int in clubes:
+		filas[id] = {"id": id, "pts": 0, "pj": 0, "pg": 0, "pe": 0, "pp": 0, "gf": 0, "gc": 0}
+	return filas
+
+
+func puede_iniciar_clausura() -> bool:
+	return not clausura and resultados.size() == JORNADAS
+
+
+func iniciar_clausura() -> bool:
+	if not puede_iniciar_clausura():
+		return false
+	tabla_apertura = tabla
+	tabla = _tabla_vacia()
+	calendario.append_array(Fixture98.clausura(calendario))
+	clausura = true
+	return true
+
+
+static func rotulo_fecha(fecha: int, breve: bool = false) -> String:
+	var numero := fecha % JORNADAS + 1
+	if breve:
+		return "%s · %02d" % ["Clausura" if fecha >= JORNADAS else "Apertura", numero]
+	return "%s · fecha %02d" % [TORNEOS[1 if fecha >= JORNADAS else 0], numero]
 
 
 func plantilla(id: int) -> Array:
@@ -92,8 +126,12 @@ func partido_propio(fecha: int) -> Dictionary:
 	return {}
 
 
-func clasificacion() -> Array:
-	var filas := tabla.values()
+func clasificacion(vista: String = "actual") -> Array:
+	var base := tabla
+	match vista:
+		"apertura": base = tabla_apertura if clausura else tabla
+		"anual": base = tabla_anual
+	var filas := base.values()
 	filas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.pts != b.pts:
 			return a.pts > b.pts
@@ -103,6 +141,40 @@ func clasificacion() -> Array:
 			return a.gf > b.gf
 		return nombre(a.id).nocasecmp_to(nombre(b.id)) < 0)
 	return filas
+
+
+func promedios() -> Array:
+	var filas: Array = []
+	for id: int in tabla_anual:
+		var base: Vector2i = Fixture98.HISTORIAL[id]
+		var anual: Dictionary = tabla_anual[id]
+		filas.append({"id": id, "pts": base.x + int(anual.pts), "pj": base.y + int(anual.pj), "estado": ""})
+	filas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.pj == 0 or b.pj == 0:
+			if a.pj != b.pj:
+				return a.pj > b.pj
+		else:
+			var dif := _comparar_promedio(a, b)
+			if dif != 0:
+				return dif > 0
+		return nombre(a.id).nocasecmp_to(nombre(b.id)) < 0)
+	var con_promedio := filas.filter(func(f: Dictionary) -> bool: return f.pj > 0)
+	if con_promedio.size() >= 3:
+		var corte := con_promedio.size() - 2
+		var limite: Dictionary = con_promedio[corte]
+		var empate := _comparar_promedio(con_promedio[corte - 1], limite) == 0
+		var final := clausura and resultados.size() == calendario.size()
+		for i in range(con_promedio.size()):
+			var fila: Dictionary = con_promedio[i]
+			if empate and _comparar_promedio(fila, limite) == 0:
+				fila.estado = "Desempate pendiente" if final else "Igualado en el corte"
+			elif i >= corte:
+				fila.estado = "Descenso" if final else "Zona de descenso"
+	return filas
+
+
+static func _comparar_promedio(a: Dictionary, b: Dictionary) -> int:
+	return a.pts * b.pj - b.pts * a.pj
 
 
 func goleadores() -> Array:
@@ -147,8 +219,9 @@ func jugar(goles_3d: Variant = null, cambios_3d: Variant = []) -> bool:
 	for i in range(calendario[fecha].size()):
 		var cruce: Array = calendario[fecha][i]
 		var partido := interactivo if not interactivo.is_empty() and club_id in cruce else _simular(cruce[0], cruce[1], fecha, i)
-		_actualizar_tabla(partido.local, partido.gl, partido.gv)
-		_actualizar_tabla(partido.visitante, partido.gv, partido.gl)
+		for filas: Dictionary in [tabla, tabla_anual]:
+			_actualizar_tabla(filas[partido.local], partido.gl, partido.gv)
+			_actualizar_tabla(filas[partido.visitante], partido.gv, partido.gl)
 		partidos.append(partido)
 	gestion.liquidar(fecha, partidos, tabla)
 	var registro := {"tactica": tactica, "titulares": titulares.duplicate(), "gestiones": gestiones_pendientes.duplicate(true)}
@@ -166,7 +239,7 @@ func jugar(goles_3d: Variant = null, cambios_3d: Variant = []) -> bool:
 func snapshot() -> Dictionary:
 	return {"version": 2, "club": club_id, "semilla": semilla, "tactica": tactica, "historico": calendario_historico,
 		"titulares": titulares, "historial": historial, "gestiones": gestiones_pendientes,
-		"formacion": formacion, "posiciones": posiciones_editadas}
+		"formacion": formacion, "posiciones": posiciones_editadas, "clausura": clausura}
 
 
 func restaurar(data: Variant) -> bool:
@@ -176,7 +249,9 @@ func restaurar(data: Variant) -> bool:
 	if not clubes.has(id) or not _entero(data.get("semilla"), 0, 2147483647):
 		return false
 	var fechas: Variant = data.get("historial")
-	if not fechas is Array or fechas.size() >= clubes.size():
+	var pasar: Variant = data.get("clausura", false)
+	if not pasar is bool or not fechas is Array or fechas.size() > (JORNADAS * 2 if pasar else JORNADAS) \
+			or (pasar and (data.version != 2 or fechas.size() < JORNADAS)):
 		return false
 	var copia: RefCounted = get_script().new()
 	copia.clubes = clubes
@@ -184,11 +259,15 @@ func restaurar(data: Variant) -> bool:
 	copia.iniciar(id, int(data.semilla), data.get("historico", false) == true)
 	var nueva_version: bool = data.version == 2
 	for fecha: Variant in fechas:
+		if pasar and copia.puede_iniciar_clausura() and not copia.iniciar_clausura():
+			return false
 		if not fecha is Dictionary or not copia._restaurar_fase(fecha, nueva_version, true):
 			return false
+	if pasar and copia.puede_iniciar_clausura() and not copia.iniciar_clausura():
+		return false
 	if not copia._restaurar_fase(data, nueva_version, false):
 		return false
-	for campo in [&"calendario", &"resultados", &"historial", &"tabla", &"club_id", &"semilla", &"tactica",
+	for campo in [&"calendario", &"resultados", &"historial", &"tabla", &"tabla_apertura", &"tabla_anual", &"clausura", &"club_id", &"semilla", &"tactica",
 			&"titulares", &"gestion", &"gestiones_pendientes", &"calendario_historico", &"formacion", &"posiciones_editadas"]:
 		set(campo, copia.get(campo))
 	return true
@@ -411,8 +490,7 @@ static func _calendario(ids: Array) -> Array:
 	return fechas
 
 
-func _actualizar_tabla(id: int, gf: int, gc: int) -> void:
-	var fila: Dictionary = tabla[id]
+static func _actualizar_tabla(fila: Dictionary, gf: int, gc: int) -> void:
 	fila.pj += 1
 	fila.gf += gf
 	fila.gc += gc
